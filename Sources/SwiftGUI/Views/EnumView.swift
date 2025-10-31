@@ -22,41 +22,62 @@ struct EnumView: View {
 
     var body: some View {
         Group {
-            if isRaw {
+            if let raw = enumValue as? any RawRepresentable<String> {
+                rawEnum(raw)
+            } else if isRaw {
                 EnumRawView($enumValue)
             } else {
                 EnumAssociatedView($enumValue)
             }
         }
     }
+
+    func rawEnum<Raw: RawRepresentable>(_ enum: Raw) -> some View {
+        EnumRawView<Raw>(enumValue as! Binding<Raw>)
+    }
 }
 
-private struct EnumRawView: View {
+private struct EnumRawView<Raw: RawRepresentable>: View {
 
-    @Binding var enumValue: Any
-    let cases: [String]
+    @Binding var enumValue: Raw
+    let cases: [Case]
     let selectedCase: String
+    let typeInfo: TypeInfo
 
-    init(_ enumValueBinding: Binding<Any>) {
+    struct EnumCase {
+        let name: Case
+    }
+
+    init(_ enumValueBinding: Binding<any RawRepresentable>) {
         let enumValue = enumValueBinding.wrappedValue
         self._enumValue = enumValueBinding
-        let typeInfo = try! Runtime.typeInfo(of: type(of: enumValue))
+        typeInfo = try! Runtime.typeInfo(of: type(of: enumValue))
+
         precondition(typeInfo.kind == .enum)
-        cases = typeInfo.cases.map { $0.name }
+        cases = typeInfo.cases
         let mirror = Mirror(reflecting: enumValue)
         let children = mirror.children.map { $0 }
         selectedCase = children.first?.label ?? String(describing: enumValue)
     }
 
+    func set(_ enumCase: Case) {
+        let value = createEnum(typeInfo, caseName: enumCase.name)
+        enumValue = value
+    }
+
     var body: some View {
-        List(cases, id: \.self) { enumCase in
+        List(cases, id: \.name) { enumCase in
             HStack {
-                Text(enumCase)
+                Text(enumCase.name)
                 Spacer()
-                if enumCase == self.selectedCase {
+                if enumCase.name == self.selectedCase {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor)
                 } else {
-                    Image(systemName: "circle").foregroundColor(.gray)
+                    Button {
+                        enumValue = enumCase
+                    } label: {
+                        Image(systemName: "circle").foregroundColor(.gray)
+                    }
                 }
             }
         }
